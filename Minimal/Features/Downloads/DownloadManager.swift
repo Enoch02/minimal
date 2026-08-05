@@ -107,8 +107,13 @@ open class DownloadManager: ObservableObject {
             guard let picked else { return }
             directory = picked
         } else {
-            let savedPath = defaults.string(forKey: "defaultDownloadDirectory")
-            directory = savedPath ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path
+            let savedPath = defaults.string(forKey: "defaultDownloadDirectory") ?? ""
+			
+			if savedPath.isEmpty {
+				directory = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path
+			} else {
+				directory = savedPath
+			}
         }
 
         let task = DownloadTask(url: url)

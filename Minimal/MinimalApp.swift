@@ -18,7 +18,8 @@ struct MinimalApp: App {
 		UserDefaults.standard.register(defaults: [
 			"urlToLoadOnStart": "https://example.com",
 			"terminateDownloadsOnQuit": true,
-			"askForDownloadLocation": false
+			"askForDownloadLocation": false,
+			"defaultDownloadDirectory": FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path
 		])
 	}
 	
