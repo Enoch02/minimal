@@ -34,16 +34,16 @@ open class DownloadTask: Identifiable, ObservableObject {
         return percentage / 100.0
     }
     
-    func start(cookies: String, userAgent: String, referer: String, directory: String) {
+    func start(cookies: String, userAgent: String, referer: String, directory: String, maxConnections: Int = 1, split: Int = 5, minSplitSize: String = "1M") {
         let process = Process()
         self.process = process
         process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/aria2c")
         
         process.arguments = [
             "--dir=\(directory)",
-            "--max-connection-per-server=16",
-            "--split=16",
-            "--min-split-size=1M",
+            "--max-connection-per-server=\(maxConnections)",
+            "--split=\(split)",
+            "--min-split-size=\(minSplitSize)",
             "--continue=true",
             "--header=Cookie: \(cookies)",
             "--header=Referer: \(referer)",
@@ -116,10 +116,22 @@ open class DownloadManager: ObservableObject {
 			}
         }
 
+        let maxConnections = defaults.integer(forKey: "aria2MaxConnectionsPerServer")
+        let split = defaults.integer(forKey: "aria2SplitConnections")
+        let minSplitSize = defaults.string(forKey: "aria2MinSplitSize") ?? "1M"
+
         let task = DownloadTask(url: url)
         DispatchQueue.main.async {
             self.tasks.append(task)
-            task.start(cookies: cookies, userAgent: userAgent, referer: referer, directory: directory)
+            task.start(
+                cookies: cookies,
+                userAgent: userAgent,
+                referer: referer,
+                directory: directory,
+                maxConnections: maxConnections,
+                split: split,
+                minSplitSize: minSplitSize
+            )
         }
     }
 

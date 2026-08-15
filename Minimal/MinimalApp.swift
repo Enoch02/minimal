@@ -19,7 +19,10 @@ struct MinimalApp: App {
 			"urlToLoadOnStart": "https://example.com",
 			"terminateDownloadsOnQuit": true,
 			"askForDownloadLocation": false,
-			"defaultDownloadDirectory": FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path
+			"defaultDownloadDirectory": FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path,
+			"aria2MaxConnectionsPerServer": 1,
+			"aria2SplitConnections": 5,
+			"aria2MinSplitSize": "1M"
 		])
 	}
 	

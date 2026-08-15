@@ -13,6 +13,9 @@ struct SettingsView: View {
 	@AppStorage("appTheme") var appTheme: String = "system"
 	@AppStorage("askForDownloadLocation") var askForDownloadLocation: Bool = false
 	@AppStorage("defaultDownloadDirectory") var defaultDownloadDirectory: String = ""
+	@AppStorage("aria2MaxConnectionsPerServer") var maxConnectionsPerServer: Int = 5
+	@AppStorage("aria2SplitConnections") var splitConnections: Int = 5
+	@AppStorage("aria2MinSplitSize") var minSplitSize: String = "1M"
 	
 	@State private var urlBuffer: String = ""
 	
@@ -74,7 +77,7 @@ struct SettingsView: View {
 				Label("Browser", systemImage: "network")
 			}
 			
-			Form {
+			VStack {
 				Toggle(
 					"Ask for download location each time",
 					isOn: $askForDownloadLocation
@@ -105,14 +108,32 @@ struct SettingsView: View {
 						.buttonStyle(.borderless)
 						.foregroundColor(.secondary)
 					}
+                }
+				
+				Divider()
+				
+				Stepper("Max connections per server: \(maxConnectionsPerServer)", value: $maxConnectionsPerServer, in: 1...16)
+					.help("aria2c --max-connection-per-server")
+				
+				Stepper("Split connections: \(splitConnections)", value: $splitConnections, in: 1...16)
+					.help("aria2 --split")
+				
+				HStack {
+					Text("Min split size:")
+					TextField("", text: $minSplitSize)
+						.frame(width: 120)
+					Text("e.g. 1M, 512K, 2M")
+						.font(.caption)
+						.foregroundColor(.secondary)
 				}
+				.help("aria2 --min-split-size")
 			}
 			.tabItem {
 				Label("Downloads", systemImage: "arrow.down.circle")
 			}
 		}
 		.padding()
-		.frame(width: 400, height: 200)
+		.frame(width: 400, height: 280)
 		.preferredColorScheme(appTheme == "light" ? .light : appTheme == "dark" ? .dark : nil)
 		.onAppear {
 			urlBuffer = urlToLoad
