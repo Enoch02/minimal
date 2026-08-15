@@ -21,10 +21,19 @@ final class WebViewStore: ObservableObject {
 	@Published var title: String = ""
 	@Published var error: WebError?
 
+	/// Per-tab user agent override, independent of the global setting.
+	/// `nil` means "follow the global user agent setting".
+	@Published var userAgentOverride: String? {
+		didSet {
+			applyUserAgent()
+		}
+	}
+
 	let webView: WKWebView
 	let isIncognito: Bool
 	private var observers: [NSKeyValueObservation] = []
 	private var lastRecordedURL: String?
+	private var userAgentCancellable: AnyCancellable?
 	
 	init(startupURL: String, isIncognito: Bool = false) {
 		self.isIncognito = isIncognito
@@ -34,12 +43,27 @@ final class WebViewStore: ObservableObject {
 			configuration.websiteDataStore = WKWebsiteDataStore.nonPersistent()
 		}
 		webView = WKWebView(frame: .zero, configuration: configuration)
+		applyUserAgent()
+		
+		// Re-apply when the global setting changes so existing tabs stay in sync.
+		userAgentCancellable = UserAgentManager.shared.$resolvedValue
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.applyUserAgent()
+			}
 		
 		setupObservers()
 		
 		if !startupURL.isEmpty, let url = URL(string: startupURL) {
 			webView.load(URLRequest(url: url))
 		}
+	}
+	
+	private func applyUserAgent() {
+		webView.customUserAgent = UserAgentManager.effective(
+			override: userAgentOverride,
+			global: UserAgentManager.shared.resolvedValue
+		)
 	}
 	
 	func loadURL(_ urlString: String) {

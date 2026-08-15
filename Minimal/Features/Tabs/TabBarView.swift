@@ -51,6 +51,8 @@ private struct TabItemView: View {
 	let onClose: () -> Void
 	
 	@State private var isHovering = false
+	@State private var showCustomUAEditor = false
+	@State private var customUABuffer = ""
 	
 	private var displayTitle: String {
 		let title = webViewStore.title
@@ -73,6 +75,8 @@ private struct TabItemView: View {
 				.lineLimit(1)
 				.truncationMode(.tail)
 				.frame(maxWidth: 180, alignment: .leading)
+			
+			userAgentMenu
 			
 			if canClose && (isSelected || isHovering) {
 				Button(action: onClose) {
@@ -110,5 +114,68 @@ private struct TabItemView: View {
 		} else {
 			return AnyShapeStyle(Color.clear)
 		}
+	}
+	
+	// MARK: - Per-Tab User Agent
+	
+	private var userAgentMenu: some View {
+		Menu {
+			Button("Default (Follow Global)") {
+				webViewStore.userAgentOverride = nil
+			}
+			
+			Divider()
+			
+			ForEach(UserAgentPresets.all) { preset in
+				Button(preset.displayName) {
+					webViewStore.userAgentOverride = preset.value
+				}
+			}
+			
+			Divider()
+			
+			Button("Custom…") {
+				customUABuffer = webViewStore.userAgentOverride ?? ""
+				showCustomUAEditor = true
+			}
+		} label: {
+			HStack(spacing: 3) {
+				Image(systemName: "globe")
+					.font(.system(size: 9))
+				if let override = webViewStore.userAgentOverride {
+					Text(UserAgentPresets.shortName(for: override))
+						.font(.system(size: 9, weight: .medium))
+				}
+			}
+			.foregroundStyle(
+				webViewStore.userAgentOverride == nil ? Color.secondary : Color.accentColor
+			)
+			.padding(.horizontal, 4)
+			.padding(.vertical, 2)
+			.background(
+				RoundedRectangle(cornerRadius: 4)
+					.fill(Color.secondary.opacity(0.12))
+			)
+			.help(userAgentHelp)
+		}
+		.menuStyle(.borderlessButton)
+		.fixedSize()
+		.alert("Custom User Agent", isPresented: $showCustomUAEditor) {
+			TextField("User agent string", text: $customUABuffer)
+			Button("Cancel", role: .cancel) {}
+			Button("Save") {
+				let trimmed = customUABuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+				webViewStore.userAgentOverride = trimmed.isEmpty ? nil : trimmed
+			}
+		} message: {
+			Text("Applies only to this tab.")
+		}
+	}
+	
+	private var userAgentHelp: String {
+		guard let override = webViewStore.userAgentOverride else {
+			return "User agent: Default (follows global setting)"
+		}
+		return "User agent: \(override)"
 	}
 }

@@ -16,6 +16,7 @@ struct SettingsView: View {
 	@AppStorage("aria2MaxConnectionsPerServer") var maxConnectionsPerServer: Int = 5
 	@AppStorage("aria2SplitConnections") var splitConnections: Int = 5
 	@AppStorage("aria2MinSplitSize") var minSplitSize: String = "1M"
+	@ObservedObject private var userAgentManager = UserAgentManager.shared
 	
 	@State private var urlBuffer: String = ""
 	
@@ -71,6 +72,26 @@ struct SettingsView: View {
 						.font(.caption)
 						.foregroundStyle(.red)
 						.transition(.opacity.combined(with: .move(edge: .top)))
+				}
+				
+				Divider()
+				
+				Picker("User Agent", selection: $userAgentManager.selectedPresetID) {
+					Text("Default (Safari)").tag(UserAgentPresets.defaultID)
+					ForEach(UserAgentPresets.all) { preset in
+						Text(preset.displayName).tag(preset.id)
+					}
+					Text("Custom...").tag(UserAgentPresets.customID)
+				}
+				.help("The user agent sent to websites. Default uses WebKit's built-in value.")
+				
+				if userAgentManager.selectedPresetID == UserAgentPresets.customID {
+					HStack {
+						Text("Custom UA:")
+						TextField("e.g. Mozilla/5.0 ...", text: $userAgentManager.customValue)
+							.font(.system(.body, design: .monospaced))
+							.autocorrectionDisabled()
+					}
 				}
 			}
 			.tabItem {
@@ -133,7 +154,7 @@ struct SettingsView: View {
 			}
 		}
 		.padding()
-		.frame(width: 400, height: 280)
+		.frame(width: 400, height: 340)
 		.preferredColorScheme(appTheme == "light" ? .light : appTheme == "dark" ? .dark : nil)
 		.onAppear {
 			urlBuffer = urlToLoad
