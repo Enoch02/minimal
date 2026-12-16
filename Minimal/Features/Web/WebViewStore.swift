@@ -2,25 +2,68 @@ import Combine
 import SwiftUI
 import WebKit
 
+struct WebError: Identifiable, Equatable {
+	let id = UUID()
+	let code: Int
+	let domain: String
+	let description: String
+	let failingURL: String?
+
+	static func == (lhs: WebError, rhs: WebError) -> Bool {
+		lhs.id == rhs.id
+	}
+}
+
 final class WebViewStore: ObservableObject {
 	@Published var isLoading = false
 	@Published var estimatedProgress: Double = 0
 	@Published var currentURL: String
 	@Published var title: String = ""
-	
+	@Published var error: WebError?
+
+	/// Per-tab user agent override, independent of the global setting.
+	/// `nil` means "follow the global user agent setting".
+	@Published var userAgentOverride: String? {
+		didSet {
+			applyUserAgent()
+		}
+	}
+
 	let webView: WKWebView
+	let isIncognito: Bool
 	private var observers: [NSKeyValueObservation] = []
+	private var lastRecordedURL: String?
+	private var userAgentCancellable: AnyCancellable?
 	
-	init(startupURL: String) {
+	init(startupURL: String, isIncognito: Bool = false) {
+		self.isIncognito = isIncognito
 		currentURL = startupURL
 		let configuration = WKWebViewConfiguration()
+		if isIncognito {
+			configuration.websiteDataStore = WKWebsiteDataStore.nonPersistent()
+		}
 		webView = WKWebView(frame: .zero, configuration: configuration)
+		applyUserAgent()
+		
+		// Re-apply when the global setting changes so existing tabs stay in sync.
+		userAgentCancellable = UserAgentManager.shared.$resolvedValue
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in
+				self?.applyUserAgent()
+			}
 		
 		setupObservers()
 		
 		if !startupURL.isEmpty, let url = URL(string: startupURL) {
 			webView.load(URLRequest(url: url))
 		}
+	}
+	
+	private func applyUserAgent() {
+		webView.customUserAgent = UserAgentManager.effective(
+			override: userAgentOverride,
+			global: UserAgentManager.shared.resolvedValue
+		)
 	}
 	
 	func loadURL(_ urlString: String) {
@@ -58,7 +101,21 @@ final class WebViewStore: ObservableObject {
 			 options: [.initial, .new],
 			 changeHandler: { [weak self] webview, _ in
 				 DispatchQueue.main.async {
-					 self?.currentURL = webview.url?.absoluteString ?? ""
+					 let urlString = webview.url?.absoluteString ?? ""
+					 self?.currentURL = urlString
+
+					 guard
+						 let self,
+						 !urlString.isEmpty,
+						 urlString != self.lastRecordedURL,
+						 !self.isIncognito
+					 else { return }
+
+					 self.lastRecordedURL = urlString
+					 HistoryManager.shared.addVisit(
+						url: urlString,
+						title: webview.title ?? ""
+					 )
 				 }
 			 }
 		)
