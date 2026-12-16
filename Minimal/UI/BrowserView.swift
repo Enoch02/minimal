@@ -124,6 +124,15 @@ private struct ActiveTabContentView: View {
 					)
 				}
 			}
+			.overlay(alignment: .bottom) {
+				if let toast = downloadManager.downloadToast {
+					DownloadToastView(message: toast.message)
+						.padding(.bottom, 24)
+						.transition(.move(edge: .bottom).combined(with: .opacity))
+						.allowsHitTesting(false)
+				}
+			}
+			.animation(.easeInOut(duration: 0.25), value: downloadManager.downloadToast)
 		}
 		.toolbar(
 			content: {

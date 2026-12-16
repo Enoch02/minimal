@@ -18,7 +18,7 @@ struct DownloadRowView: View {
                     ProgressView(value: task.progress)
                         .progressViewStyle(.linear)
                         .frame(maxWidth: .infinity)
-                    Text("\(Int(task.progress * 100))%")
+                    Text(DownloadMetrics.summary(for: task))
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -87,6 +87,8 @@ struct DownloadsListView: View {
 struct DownloadDetailView: View {
     @ObservedObject var task: DownloadTask
     @Environment(\.dismiss) var dismiss
+
+    private static let bottomAnchor = "log-bottom"
     
     var body: some View {
         VStack(spacing: 0) {
@@ -105,7 +107,7 @@ struct DownloadDetailView: View {
                 VStack(spacing: 4) {
                     ProgressView(value: task.progress)
                         .progressViewStyle(.linear)
-                    Text("\(Int(task.progress * 100))%")
+                    Text(DownloadMetrics.summary(for: task))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -117,12 +119,20 @@ struct DownloadDetailView: View {
                 ScrollView {
                     Text(task.output)
                         .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .id("bottom")
+                        .id(Self.bottomAnchor)
                 }
-                .onChange(of: task.output) { newValue in
-                    proxy.scrollTo("bottom", anchor: .bottom)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
+                .onChange(of: task.output) { _ in
+                    // Wait one run loop turn so the new text is laid out before scrolling.
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                    }
                 }
             }
             
@@ -143,6 +153,88 @@ struct DownloadDetailView: View {
             }
             .padding()
         }
-        .frame(minWidth: 600, minHeight: 400)
+        .frame(width: 600, height: 520)
+    }
+}
+
+// MARK: - Toast
+
+/// Transient notice shown over the browser when a download starts.
+struct DownloadToast: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let message: String
+
+    init(message: String) {
+        self.id = UUID()
+        self.message = message
+    }
+}
+
+struct DownloadToastView: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle.fill")
+                .foregroundStyle(.tint)
+            Text(message)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 420)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(.quaternary)
+        }
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
+    }
+}
+
+/// Formats the numbers shown next to the progress bar.
+private enum DownloadMetrics {
+    static func summary(for task: DownloadTask) -> String {
+        var parts = ["\(Int(task.progress * 100))%"]
+
+        if task.totalBytes > 0 {
+            let downloaded = bytes(task.completedBytes)
+            let remaining = bytes(task.totalBytes > task.completedBytes ? task.totalBytes - task.completedBytes : 0)
+            parts.append("\(downloaded) downloaded")
+            parts.append("\(remaining) remaining")
+        }
+
+        if task.downloadSpeed > 0 {
+            let speed = ByteCountFormatter.string(fromByteCount: Int64(task.downloadSpeed), countStyle: .file)
+            parts.append("\(speed)/s")
+        }
+
+        if let remaining = remainingTime(for: task) {
+            parts.append("\(remaining) left")
+        }
+
+        return parts.joined(separator: " • ")
+    }
+
+    private static func bytes(_ count: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    }
+
+    private static func remainingTime(for task: DownloadTask) -> String? {
+        guard task.downloadSpeed > 0, task.totalBytes > task.completedBytes else { return nil }
+
+        let seconds = Double(task.totalBytes - task.completedBytes) / Double(task.downloadSpeed)
+        guard seconds.isFinite else { return nil }
+
+        let total = Int(seconds.rounded())
+        if total >= 3_600 {
+            return "\(total / 3_600)h \((total % 3_600) / 60)m"
+        }
+        if total >= 60 {
+            return "\(total / 60)m \(total % 60)s"
+        }
+        return "\(total)s"
     }
 }

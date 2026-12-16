@@ -17,7 +17,6 @@ struct MinimalApp: App {
 	init() {
 		UserDefaults.standard.register(defaults: [
 			"urlToLoadOnStart": "https://example.com",
-			"terminateDownloadsOnQuit": true,
 			"askForDownloadLocation": false,
 			"defaultDownloadDirectory": FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!.path,
 			"aria2MaxConnectionsPerServer": 1,
@@ -68,20 +67,9 @@ struct MinimalApp: App {
 	}
 }
 
-//TODO: can I check what process spawned the aria2c one before killing it?
 class AppDelegate: NSObject, NSApplicationDelegate {
 	func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-		let terminate = UserDefaults.standard.bool(forKey: "terminateDownloadsOnQuit")
-		
-		// This is a bit tricky since we don't have direct access to the manager here
-		// without making it a singleton or similar.
-		// For simplicity, we'll look for any active 'aria2c' processes and kill them if required.
-		if terminate {
-			let task = Process()
-			task.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
-			task.arguments = ["aria2c"]
-			try? task.run()
-		}
+		Aria2ProcessRegistry.shared.terminateAll()
 		
 		return .terminateNow
 	}
